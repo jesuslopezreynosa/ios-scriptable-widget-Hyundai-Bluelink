@@ -16,7 +16,7 @@ const CONFIG = {
     VIN: "XXXXXXXXXXXXXXXXX", // Your 17-character 2024 IONIQ 5 VIN
 
     // CDN Assets & Local Cache Filenames
-    CAR_IMAGE_URL: "https://cdn.jsdelivr.net/gh/jesuslopezreynosa/ios-scriptable-widget-Hyundai-Bluelink@refs/heads/main/images/vehicles/2024-Hyundai-IONIQ_5-white-full_color-driver_side_front_quarter.png",
+    CAR_IMAGE_URL: "https://cdn.jsdelivr.net/gh/jesuslopezreynosa/ios-scriptable-widget-Hyundai-Bluelink@refs/heads/main/images/vehicles/2024-IONIQ-5-white-color.png",
     CAR_IMAGE_FILENAME: "ioniq5_2024_white_cached.png",
 
     EMBLEM_IMAGE_URL: "https://cdn.jsdelivr.net/gh/jesuslopezreynosa/ios-scriptable-widget-Hyundai-Bluelink@refs/heads/main/images/manufacturers/hyundai-dark-mode.png",

@@ -1,6 +1,13 @@
 # Hyundai IONIQ 5 (US) — Scriptable Telemetry Widget
 
-A dynamic iOS Home Screen widget built for **Scriptable** that displays live telemetry from Hyundai BlueLink for the IONIQ 5 (US-model), with built-in caching, token recovery, 12V battery protection, and an offline mock mode.
+A dynamic iOS Home Screen widget built for [**Scriptable**](https://scriptable.app/) that displays live telemetry from Hyundai BlueLink for the IONIQ 5 (US-model), with built-in caching, token recovery, 12V battery protection, and an offline mock mode.
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![medium-locked.jpeg](images/screenshots/medium-locked.jpeg) | ![medium-unlocked.jpeg](images/screenshots/medium-unlocked.jpeg) |
+| ![small-locked.jpeg](images/screenshots/small-locked.jpeg) | ![small-unlocked.jpeg](images/screenshots/small-unlocked.jpeg) |
 
 ## Features
 
