@@ -6,8 +6,8 @@ A dynamic iOS Home Screen widget built for [**Scriptable**](https://scriptable.a
 
 | | |
 | --- | --- |
-| ![medium-locked.jpeg](images/screenshots/medium-locked.jpeg) | ![medium-unlocked.jpeg](images/screenshots/medium-unlocked.jpeg) |
-| ![small-locked.jpeg](images/screenshots/small-locked.jpeg) | ![small-unlocked.jpeg](images/screenshots/small-unlocked.jpeg) |
+| ![medium-locked.png](images/screenshots/medium-locked.png) | ![medium-unlocked.png](images/screenshots/medium-unlocked.png) |
+| ![small-locked.png](images/screenshots/small-locked.png) | ![small-unlocked.png](images/screenshots/small-unlocked.png) |
 
 ## Features
 

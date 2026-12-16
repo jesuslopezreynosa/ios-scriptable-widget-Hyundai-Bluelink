@@ -7,7 +7,10 @@ const CONFIG = {
     MOCK_MODE: false,
 
     // Preview size when running directly inside the Scriptable app ("small" | "medium" | "large")
-    DEFAULT_PREVIEW_SIZE: "medium",
+    DEFAULT_PREVIEW_SIZE: "small",
+
+    // Vehicle label shown in widget header
+    VEHICLE_NAME: "IONIQ 5",
 
     SCRIPT_NAME: "BlueLink Dynamic Widget", // Must match the exact name of this script in Scriptable
     USERNAME: "user@example.com",
@@ -442,11 +445,11 @@ function formatLastUpdated(timestampMs, compact = false) {
     const timeStr = formatClockTime(timestampMs);
 
     if (isToday) {
-        return compact ? timeStr : `${timeStr}`;
+        return timeStr;
     }
 
     const dateFormatter = new DateFormatter();
-    dateFormatter.dateFormat = "MMM d";
+    dateFormatter.dateFormat = compact ? "M/d" : "MMM d";
     return `${dateFormatter.string(updatedDate)}, ${timeStr}`;
 }
 
@@ -470,16 +473,105 @@ function buildChargingSummary(data, isSmall) {
     return kwStr || "Charging";
 }
 
+function addSmallWidgetHeader(w, data, emblemImage) {
+    const header = w.addStack();
+    header.layoutHorizontally();
+    header.centerAlignContent();
+
+    const titleText = header.addText(CONFIG.VEHICLE_NAME || "IONIQ 5");
+    titleText.font = Font.semiboldSystemFont(12.5);
+    titleText.textColor = THEME.textPrimary;
+    titleText.lineLimit = 1;
+    titleText.minimumScaleFactor = 0.75;
+
+    header.addSpacer(4);
+
+    if (data) {
+        const lockPill = header.addStack();
+        lockPill.layoutHorizontally();
+        lockPill.centerAlignContent();
+        lockPill.setPadding(2, 4, 2, 4);
+        lockPill.backgroundColor = THEME.pillBg;
+        lockPill.cornerRadius = 5;
+
+        const lockSym = SFSymbol.named(data.isLocked ? "lock.fill" : "lock.open.fill");
+        const lockImg = lockPill.addImage(lockSym.image);
+        lockImg.tintColor = data.isLocked ? THEME.textSecondary : THEME.accentRed;
+        lockImg.imageSize = new Size(7.5, 7.5);
+    }
+
+    header.addSpacer();
+
+    if (emblemImage) {
+        const emblemView = header.addImage(emblemImage);
+        emblemView.imageSize = new Size(20, 10);
+        emblemView.resizable = true;
+        emblemView.applyFittingContentMode();
+    }
+}
+
+function addSmallWidgetFooter(w, data, statusBanner) {
+    const footer = w.addStack();
+    footer.layoutHorizontally();
+    footer.centerAlignContent();
+
+    const motionLabel = data.inMotion ? `${data.speedMph} mph` : "Parked";
+    const motionText = footer.addText(motionLabel);
+    motionText.font = Font.mediumSystemFont(10);
+    motionText.textColor = data.inMotion ? THEME.accentAmber : THEME.textSecondary;
+    motionText.lineLimit = 1;
+    motionText.minimumScaleFactor = 0.8;
+
+    if (data.climateOn) {
+        footer.addSpacer(4);
+
+        const fanSym = SFSymbol.named("fan.fill");
+        const fanImg = footer.addImage(fanSym.image);
+        fanImg.tintColor = THEME.accentBlue;
+        fanImg.imageSize = new Size(8.5, 8.5);
+
+        if (data.targetTemp != null) {
+            footer.addSpacer(2);
+            const tempText = footer.addText(`${data.targetTemp}°`);
+            tempText.font = Font.mediumSystemFont(8.5);
+            tempText.textColor = THEME.accentBlue;
+            tempText.lineLimit = 1;
+            tempText.minimumScaleFactor = 0.8;
+        }
+    }
+
+    footer.addSpacer();
+
+    const updatedStr = formatLastUpdated(data.fetchedAt, true);
+    const rightFooterStr = statusBanner ? `${statusBanner} • ${updatedStr}` : updatedStr;
+
+    const rightFooterText = footer.addText(rightFooterStr);
+    rightFooterText.font = Font.regularSystemFont(9);
+    rightFooterText.textColor = THEME.textSubtle;
+    rightFooterText.lineLimit = 1;
+    rightFooterText.minimumScaleFactor = 0.78;
+
+    footer.addSpacer(3);
+
+    const reloadSym = SFSymbol.named("arrow.clockwise");
+    const reloadImg = footer.addImage(reloadSym.image);
+    reloadImg.tintColor = THEME.textSubtle;
+    reloadImg.imageSize = new Size(9, 9);
+    reloadImg.url = CONFIG.MOCK_MODE
+        ? `scriptable:///run/${encodeURIComponent(CONFIG.SCRIPT_NAME)}?toggleClimate=true`
+        : `scriptable:///run/${encodeURIComponent(CONFIG.SCRIPT_NAME)}?force=true`;
+}
+
 async function buildWidget(data, carImage, emblemImage, statusBanner, widgetFamily) {
     const isSmall = widgetFamily === "small";
     const isLarge = widgetFamily === "large" || widgetFamily === "extraLarge";
 
     const w = new ListWidget();
     w.setPadding(
-        isSmall ? 12 : 13,
-        isSmall ? 12 : 16,
-        isSmall ? 12 : 12,
-        isSmall ? 12 : 16
+        isSmall ? 16 : 13,
+        isSmall ? 16 : 16,
+        isSmall ? 16 : 12,
+        isSmall ? 16 : 16
     );
 
     const grad = new LinearGradient();
@@ -489,40 +581,138 @@ async function buildWidget(data, carImage, emblemImage, statusBanner, widgetFami
 
     w.url = buildAppleMapsURL(data?.lat, data?.lon);
 
-    // --- ROW 1: HEADER ("IONIQ 5" + Lock Pill + Hyundai Emblem) ---
+    if (isSmall) {
+        addSmallWidgetHeader(w, data, emblemImage);
+        w.addSpacer();
+
+        if (!data) {
+            const errText = w.addText(statusBanner || "No vehicle data.");
+            errText.font = Font.systemFont(11);
+            errText.textColor = THEME.accentRed;
+            w.addSpacer();
+            return w;
+        }
+
+        const chargingSummary = buildChargingSummary(data, true);
+        const bodyStack = w.addStack();
+        bodyStack.layoutVertically();
+        bodyStack.spacing = chargingSummary ? 4 : 5;
+
+        // 1. HV Battery Icon + Percentage
+        const batRow = bodyStack.addStack();
+        batRow.layoutHorizontally();
+        batRow.centerAlignContent();
+
+        const batSymbolName = data.isCharging ? "battery.100.bolt" : "battery.75";
+        const batSym = SFSymbol.named(batSymbolName);
+        const batImg = batRow.addImage(batSym.image);
+        const batColor = data.soc <= 20 ? THEME.accentRed : THEME.batteryGreen;
+        batImg.tintColor = batColor;
+        batImg.imageSize = new Size(25, 14);
+
+        batRow.addSpacer(5);
+
+        const socText = batRow.addText(data.soc != null ? `${data.soc}%` : "--%");
+        socText.font = Font.boldSystemFont(22);
+        socText.textColor = batColor;
+        socText.lineLimit = 1;
+        socText.minimumScaleFactor = 0.85;
+
+        // 1b. Active Charging Speed & Estimated Finish
+        if (chargingSummary) {
+            const chargeRow = bodyStack.addStack();
+            chargeRow.layoutHorizontally();
+            chargeRow.centerAlignContent();
+
+            const boltSym = SFSymbol.named("bolt.fill");
+            const boltImg = chargeRow.addImage(boltSym.image);
+            boltImg.tintColor = THEME.batteryGreen;
+            boltImg.imageSize = new Size(8, 9);
+
+            chargeRow.addSpacer(3);
+
+            const chargeText = chargeRow.addText(chargingSummary);
+            chargeText.font = Font.mediumSystemFont(9.5);
+            chargeText.textColor = THEME.batteryGreen;
+            chargeText.lineLimit = 1;
+            chargeText.minimumScaleFactor = 0.8;
+        }
+
+        // 2. Range + 12V Charge
+        const rangeAnd12vRow = bodyStack.addStack();
+        rangeAnd12vRow.layoutHorizontally();
+        rangeAnd12vRow.centerAlignContent();
+
+        const rangeStr = data.rangeMiles != null ? `${data.rangeMiles} mi` : "-- mi";
+        const rangeText = rangeAnd12vRow.addText(rangeStr);
+        rangeText.font = Font.semiboldSystemFont(12.5);
+        rangeText.textColor = THEME.textPrimary;
+        rangeText.lineLimit = 1;
+        rangeText.minimumScaleFactor = 0.85;
+
+        rangeAnd12vRow.addSpacer(6);
+
+        const auxStr = data.aux12vSoc != null ? `12V ${data.aux12vSoc}%` : "12V --";
+        const auxText = rangeAnd12vRow.addText(auxStr);
+        auxText.font = Font.lightSystemFont(9);
+        auxText.textColor = (data.aux12vSoc != null && data.aux12vSoc < 60)
+            ? THEME.accentAmber
+            : THEME.textMuted;
+        auxText.lineLimit = 1;
+        auxText.minimumScaleFactor = 0.85;
+
+        // 3. Location
+        const locRow = bodyStack.addStack();
+        locRow.layoutHorizontally();
+        locRow.centerAlignContent();
+
+        const pinSym = SFSymbol.named("mappin.and.ellipse");
+        const pinImg = locRow.addImage(pinSym.image);
+        pinImg.tintColor = THEME.accentBlue;
+        pinImg.imageSize = new Size(10.5, 10.5);
+
+        locRow.addSpacer(4);
+
+        const locText = locRow.addText(data.locationLabel || "Locating...");
+        locText.font = Font.regularSystemFont(10.5);
+        locText.textColor = THEME.textSecondary;
+        locText.lineLimit = 1;
+        locText.minimumScaleFactor = 0.8;
+
+        w.addSpacer();
+        addSmallWidgetFooter(w, data, statusBanner);
+        return w;
+    }
+
+    // --- MEDIUM & LARGE WIDGETS (UNCHANGED) ---
     const header = w.addStack();
     header.layoutHorizontally();
     header.centerAlignContent();
 
-    const titleText = header.addText("IONIQ 5");
-    titleText.font = Font.semiboldSystemFont(isSmall ? 14 : 19);
+    const titleText = header.addText(CONFIG.VEHICLE_NAME || "IONIQ 5");
+    titleText.font = Font.semiboldSystemFont(19);
     titleText.textColor = THEME.textSecondary;
     titleText.lineLimit = 1;
     titleText.minimumScaleFactor = 0.8;
 
-    header.addSpacer(isSmall ? 5 : 8);
+    header.addSpacer(8);
 
     if (data) {
         const lockPill = header.addStack();
         lockPill.layoutHorizontally();
         lockPill.centerAlignContent();
-        lockPill.setPadding(
-            isSmall ? 2 : 3,
-            isSmall ? 4 : 6,
-            isSmall ? 2 : 3,
-            isSmall ? 4 : 6
-        );
+        lockPill.setPadding(3, 6, 3, 6);
         lockPill.backgroundColor = THEME.pillBg;
-        lockPill.cornerRadius = isSmall ? 5 : 7;
+        lockPill.cornerRadius = 7;
 
         const lockSym = SFSymbol.named(data.isLocked ? "lock.fill" : "lock.open.fill");
         const lockImg = lockPill.addImage(lockSym.image);
         lockImg.tintColor = data.isLocked ? THEME.textSecondary : THEME.accentRed;
-        lockImg.imageSize = new Size(isSmall ? 8 : 9, isSmall ? 8 : 9);
+        lockImg.imageSize = new Size(9, 9);
 
-        lockPill.addSpacer(isSmall ? 2 : 3);
+        lockPill.addSpacer(3);
         const lockTxt = lockPill.addText(data.isLocked ? "Locked" : "Unlocked");
-        lockTxt.font = Font.mediumSystemFont(isSmall ? 8 : 9);
+        lockTxt.font = Font.mediumSystemFont(9);
         lockTxt.textColor = data.isLocked ? THEME.textSecondary : THEME.accentRed;
         lockTxt.lineLimit = 1;
         lockTxt.minimumScaleFactor = 0.8;
@@ -532,27 +722,26 @@ async function buildWidget(data, carImage, emblemImage, statusBanner, widgetFami
 
     if (emblemImage) {
         const emblemView = header.addImage(emblemImage);
-        emblemView.imageSize = isSmall ? new Size(24, 12) : new Size(42, 20);
+        emblemView.imageSize = new Size(42, 20);
         emblemView.resizable = true;
         emblemView.applyFittingContentMode();
     }
 
-    w.addSpacer(isSmall ? 6 : undefined);
+    w.addSpacer();
 
     if (!data) {
         const errText = w.addText(statusBanner || "No vehicle data.");
-        errText.font = Font.systemFont(isSmall ? 11 : 12);
+        errText.font = Font.systemFont(12);
         errText.textColor = THEME.accentRed;
         w.addSpacer();
         return w;
     }
 
-    // --- ROW 2: VEHICLE RENDER (MEDIUM/LARGE ONLY) + TELEMETRY ---
     const centerRow = w.addStack();
     centerRow.layoutHorizontally();
     centerRow.centerAlignContent();
 
-    if (!isSmall && carImage) {
+    if (carImage) {
         const carStack = centerRow.addStack();
         carStack.layoutVertically();
         carStack.centerAlignContent();
@@ -565,15 +754,12 @@ async function buildWidget(data, carImage, emblemImage, statusBanner, widgetFami
         centerRow.addSpacer();
     }
 
-    const chargingSummary = buildChargingSummary(data, isSmall);
+    const chargingSummary = buildChargingSummary(data, false);
 
     const rightStack = centerRow.addStack();
     rightStack.layoutVertically();
-    rightStack.spacing = chargingSummary
-        ? (isSmall ? 5 : 4)
-        : (isSmall ? 6 : 5);
+    rightStack.spacing = chargingSummary ? 4 : 5;
 
-    // 1. HV Battery Icon + Large Percentage
     const batRow = rightStack.addStack();
     batRow.layoutHorizontally();
     batRow.centerAlignContent();
@@ -583,17 +769,16 @@ async function buildWidget(data, carImage, emblemImage, statusBanner, widgetFami
     const batImg = batRow.addImage(batSym.image);
     const batColor = data.soc <= 20 ? THEME.accentRed : THEME.batteryGreen;
     batImg.tintColor = batColor;
-    batImg.imageSize = new Size(isSmall ? 26 : 32, isSmall ? 15 : 18);
+    batImg.imageSize = new Size(32, 18);
 
-    batRow.addSpacer(isSmall ? 5 : 6);
+    batRow.addSpacer(6);
 
     const socText = batRow.addText(data.soc != null ? `${data.soc}%` : "--%");
-    socText.font = Font.boldSystemFont(isSmall ? 23 : 27);
+    socText.font = Font.boldSystemFont(27);
     socText.textColor = batColor;
     socText.lineLimit = 1;
     socText.minimumScaleFactor = 0.85;
 
-    // 1b. Charging Rate + Expected End Time (only while actively charging)
     if (chargingSummary) {
         const chargeRow = rightStack.addStack();
         chargeRow.layoutHorizontally();
@@ -602,41 +787,39 @@ async function buildWidget(data, carImage, emblemImage, statusBanner, widgetFami
         const boltSym = SFSymbol.named("bolt.fill");
         const boltImg = chargeRow.addImage(boltSym.image);
         boltImg.tintColor = THEME.batteryGreen;
-        boltImg.imageSize = new Size(isSmall ? 8 : 10, isSmall ? 9 : 11);
+        boltImg.imageSize = new Size(10, 11);
 
         chargeRow.addSpacer(3);
 
         const chargeText = chargeRow.addText(chargingSummary);
-        chargeText.font = Font.mediumSystemFont(isSmall ? 9.5 : 11);
+        chargeText.font = Font.mediumSystemFont(11);
         chargeText.textColor = THEME.batteryGreen;
         chargeText.lineLimit = 1;
         chargeText.minimumScaleFactor = 0.8;
     }
 
-    // 2. Range + 12V Aux Battery
     const rangeAnd12vRow = rightStack.addStack();
     rangeAnd12vRow.layoutHorizontally();
     rangeAnd12vRow.centerAlignContent();
 
     const rangeStr = data.rangeMiles != null ? `${data.rangeMiles} mi` : "-- mi";
     const rangeText = rangeAnd12vRow.addText(rangeStr);
-    rangeText.font = Font.semiboldSystemFont(isSmall ? 13 : 14);
+    rangeText.font = Font.semiboldSystemFont(14);
     rangeText.textColor = THEME.textPrimary;
     rangeText.lineLimit = 1;
     rangeText.minimumScaleFactor = 0.85;
 
-    rangeAnd12vRow.addSpacer(isSmall ? 5 : 8);
+    rangeAnd12vRow.addSpacer(8);
 
     const auxStr = data.aux12vSoc != null ? `12V ${data.aux12vSoc}%` : "12V --";
     const auxText = rangeAnd12vRow.addText(auxStr);
-    auxText.font = Font.lightSystemFont(isSmall ? 8.5 : 10);
+    auxText.font = Font.lightSystemFont(10);
     auxText.textColor = (data.aux12vSoc != null && data.aux12vSoc < 60)
         ? THEME.accentAmber
         : THEME.textMuted;
     auxText.lineLimit = 1;
     auxText.minimumScaleFactor = 0.85;
 
-    // 3. Location Pin + City/State
     const locRow = rightStack.addStack();
     locRow.layoutHorizontally();
     locRow.centerAlignContent();
@@ -644,76 +827,62 @@ async function buildWidget(data, carImage, emblemImage, statusBanner, widgetFami
     const pinSym = SFSymbol.named("mappin.and.ellipse");
     const pinImg = locRow.addImage(pinSym.image);
     pinImg.tintColor = THEME.accentBlue;
-    pinImg.imageSize = new Size(isSmall ? 11 : 13, isSmall ? 11 : 13);
+    pinImg.imageSize = new Size(13, 13);
 
     locRow.addSpacer(4);
 
     const locText = locRow.addText(data.locationLabel || "Locating...");
-    locText.font = Font.regularSystemFont(isSmall ? 11 : 13);
+    locText.font = Font.regularSystemFont(13);
     locText.textColor = THEME.textSecondary;
     locText.lineLimit = 1;
     locText.minimumScaleFactor = 0.8;
 
-    w.addSpacer(isSmall ? 6 : undefined);
+    w.addSpacer();
 
-    // --- ROW 3: FOOTER (Vehicle State + Climate | Updated Time + Refresh Icon) ---
     const footer = w.addStack();
     footer.layoutHorizontally();
     footer.centerAlignContent();
 
-    const motionLabel = data.inMotion
-        ? (isSmall ? `${data.speedMph} mph` : `Moving • ${data.speedMph} mph`)
-        : "Parked";
+    const motionLabel = data.inMotion ? `Moving • ${data.speedMph} mph` : "Parked";
     const motionText = footer.addText(motionLabel);
-    motionText.font = Font.mediumSystemFont(isSmall ? 10.5 : 12);
+    motionText.font = Font.mediumSystemFont(12);
     motionText.textColor = data.inMotion ? THEME.accentAmber : THEME.textSecondary;
     motionText.lineLimit = 1;
     motionText.minimumScaleFactor = 0.8;
 
     if (data.climateOn) {
-        footer.addSpacer(isSmall ? 4 : 8);
+        footer.addSpacer(8);
 
         const fanSym = SFSymbol.named("fan.fill");
         const fanImg = footer.addImage(fanSym.image);
         fanImg.tintColor = THEME.accentBlue;
-        fanImg.imageSize = new Size(isSmall ? 9 : 11, isSmall ? 9 : 11);
+        fanImg.imageSize = new Size(11, 11);
 
-        if (isSmall) {
-            if (data.targetTemp != null) {
-                footer.addSpacer(2);
-                const tempText = footer.addText(`${data.targetTemp}°`);
-                tempText.font = Font.mediumSystemFont(9);
-                tempText.textColor = THEME.accentBlue;
-                tempText.lineLimit = 1;
-                tempText.minimumScaleFactor = 0.8;
-            }
-        } else {
-            footer.addSpacer(4);
-            const climateLabel = `Climate On${data.targetTemp ? ` (${data.targetTemp}°)` : ""}`;
-            const climateText = footer.addText(climateLabel);
-            climateText.font = Font.mediumSystemFont(11);
-            climateText.textColor = THEME.accentBlue;
-            climateText.lineLimit = 1;
-        }
+        footer.addSpacer(4);
+        const climateLabel = `Climate On${data.targetTemp ? ` (${data.targetTemp}°)` : ""}`;
+        const climateText = footer.addText(climateLabel);
+        climateText.font = Font.mediumSystemFont(11);
+        climateText.textColor = THEME.accentBlue;
+        climateText.lineLimit = 1;
     }
 
     footer.addSpacer();
 
-    const updatedStr = formatLastUpdated(data.fetchedAt, isSmall);
+    const updatedStr = formatLastUpdated(data.fetchedAt, false);
     const rightFooterStr = statusBanner ? `${statusBanner} • ${updatedStr}` : updatedStr;
 
     const rightFooterText = footer.addText(rightFooterStr);
-    rightFooterText.font = Font.regularSystemFont(isSmall ? 9 : 10);
+    rightFooterText.font = Font.regularSystemFont(10);
     rightFooterText.textColor = THEME.textSubtle;
     rightFooterText.lineLimit = 1;
     rightFooterText.minimumScaleFactor = 0.8;
 
-    footer.addSpacer(isSmall ? 3 : 5);
+    footer.addSpacer(5);
 
     const reloadSym = SFSymbol.named("arrow.clockwise");
     const reloadImg = footer.addImage(reloadSym.image);
     reloadImg.tintColor = THEME.textSubtle;
-    reloadImg.imageSize = new Size(isSmall ? 9 : 11, isSmall ? 9 : 11);
+    reloadImg.imageSize = new Size(11, 11);
     reloadImg.url = CONFIG.MOCK_MODE
         ? `scriptable:///run/${encodeURIComponent(CONFIG.SCRIPT_NAME)}?toggleClimate=true`
         : `scriptable:///run/${encodeURIComponent(CONFIG.SCRIPT_NAME)}?force=true`;
